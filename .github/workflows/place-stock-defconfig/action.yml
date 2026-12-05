@@ -1,0 +1,26 @@
+name: 'Place stock defconfig (bypass framework Get DEFCONFIG path bug).'
+
+# The framework's "Get DEFCONFIG" step has a path bug: it cd's into device_kernel
+# but writes to device_kernel/arch/... (double nested) -> curl (23) fails.
+# DEFCONFIG_SOURCE must stay empty to skip that broken step; this module downloads
+# the stock defconfig with an absolute path instead.
+runs:
+  using: 'composite'
+  steps:
+      - name: Place stock defconfig
+        shell: bash
+        run: |
+          set -e
+          DEST="$GITHUB_WORKSPACE/device_kernel/arch/${{ env.KERNEL_ARCH }}/configs/${{ env.DEFCONFIG_NAME }}"
+          mkdir -p "$(dirname "$DEST")"
+          echo "[+] Downloading stock defconfig -> $DEST"
+          curl -fL --retry 4 --retry-delay 2 --retry-all-errors "${{ env.STOCK_DEFCONFIG_URL }}" -o "$DEST"
+          LINES=$(wc -l < "$DEST")
+          echo "[+] defconfig lines: $LINES"
+          if [ "$LINES" -lt 1000 ]; then
+            echo "[-] ERROR: defconfig too small, download may have failed"
+            exit 1
+          fi
+          grep -q '^CONFIG_MTK_PRINTK_UART_CONSOLE=y' "$DEST" && echo "[+] MTK_PRINTK_UART_CONSOLE=y OK"
+          grep -q '^CONFIG_SDCARD_FS=y' "$DEST" && echo "[+] SDCARD_FS=y OK"
+          echo "[+] Stock defconfig placed successfully."

@@ -1,0 +1,45 @@
+name: 'Patch SSPM reserved-memory for Kernel (fix MI logo bootloop).'
+
+# Non-GKI MT6768 kernels whose stock defconfig leaves CONFIG_MTK_MET_MEM_ALLOC
+# undefined compile a 4MB MET block into sspm_reserve_mblock[]. The sum (5.05MB)
+# exceeds the DTB's reserve-memory-sspm_share (~1MB), triggering a BUG_ON at
+# boot ~0.13s (MI logo repeating). Enabling MET_MEM_ALLOC makes that block
+# dynamically allocated, dropping the total to ~1.08MB so the kernel boots.
+#
+# This edits the kernel's OWN defconfig IN PLACE (does NOT cp or rename it),
+# because build-ready has already appended the KernelSU configs to that same
+# file. Overwriting/renaming would drop CONFIG_KSU_MANUAL_HOOK=y and make
+# BakaSU fall back to the GKI2-only tracepoint hook -> build Stop.
+runs:
+  using: 'composite'
+  steps:
+      - name: Patch SSPM defconfig (MET_MEM_ALLOC)
+        if: env.SSPM_FIX_ENABLE == 'true'
+        shell: bash
+        run: |
+          cd $GITHUB_WORKSPACE/device_kernel
+          DST="./arch/${{ env.KERNEL_ARCH }}/configs/${{ env.DEFCONFIG_NAME }}"
+
+          # Guard: the file must be the kernel's complete defconfig (hundreds of
+          # lines), not a bare file accidentally created by a stray '>>' append.
+          if [ ! -f "$DST" ]; then
+            echo "::error::defconfig not found: $DST"
+            exit 1
+          fi
+          if [ "$(wc -l < "$DST")" -lt 100 ]; then
+            echo "::error::$DST is not a complete defconfig - refusing to build a broken kernel"
+            exit 1
+          fi
+
+          # Enable dynamic MET allocation so the 4MB MET block is NOT compiled
+          # into sspm_reserve_mblock[].
+          sed -i 's/^# CONFIG_MTK_MET_MEM_ALLOC is not set/CONFIG_MTK_MET_MEM_ALLOC=y/' "$DST"
+          grep -q '^CONFIG_MTK_MET_MEM_ALLOC=y' "$DST" || echo 'CONFIG_MTK_MET_MEM_ALLOC=y' >> "$DST"
+
+          # Ensure SSPM support is on (matches the stock/original defconfig).
+          sed -i 's/^# CONFIG_MTK_TINYSYS_SSPM_SUPPORT is not set/CONFIG_MTK_TINYSYS_SSPM_SUPPORT=y/' "$DST"
+          grep -q '^CONFIG_MTK_TINYSYS_SSPM_SUPPORT=y' "$DST" || echo 'CONFIG_MTK_TINYSYS_SSPM_SUPPORT=y' >> "$DST"
+
+          echo "[+] Patched SSPM reserved-memory in $DST"
+          echo "[+] Sanity check - KSU + SSPM configs:"
+          grep -E '^CONFIG_(KSU|KSU_MANUAL_HOOK|MTK_MET_MEM_ALLOC|MTK_TINYSYS_SSPM_SUPPORT)=y' "$DST" || true

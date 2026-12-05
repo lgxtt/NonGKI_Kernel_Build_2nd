@@ -1,0 +1,59 @@
+name: 'Extra Kernel Options (K419 + WifiBtFix + LinkFix).'
+
+# Device-specific in-tree fixes applied to arch/arm64/configs/<defconfig> before
+# build-process. Kept as a composite action like the other patch-* modules.
+#   - WifiBtFix: restore MTK_COMBO_BT / BT / WLAN_DRV_BUILD_IN lost by IKCONFIG extract
+#   - OLD_ANDROID_SUPPORT: idempotent sdcardfs / mmc crypto legacy fallback
+#   - FIX_WIFI_SPEED: optional connectivity rollback
+#   - proton host ld sidelining (host ld cannot link HOSTCC tools)
+runs:
+  using: 'composite'
+  steps:
+      - name: Extra Kernel Options
+        shell: bash
+        run: |
+          cd $GITHUB_WORKSPACE/device_kernel
+          DEFCONFIG="arch/${{ env.KERNEL_ARCH }}/configs/${{ env.DEFCONFIG_NAME }}"
+
+          # ============ 【核心修复 WifiBtFix】补回 IKCONFIG 提取丢失的 connectivity 配置 ============
+          echo "[+] WifiBtFix: restore connectivity config (WiFi/BT/FM)..."
+          grep -q '^CONFIG_MTK_COMBO_BT=y' "$DEFCONFIG" \
+            || sed -i 's/^# CONFIG_MTK_COMBO_BT is not set/CONFIG_MTK_COMBO_BT=y/' "$DEFCONFIG"
+          grep -q '^CONFIG_MTK_COMBO_BT=y' "$DEFCONFIG" || echo 'CONFIG_MTK_COMBO_BT=y' >> "$DEFCONFIG"
+          grep -q '^CONFIG_BT=y' "$DEFCONFIG" \
+            || sed -i 's/^# CONFIG_BT is not set/CONFIG_BT=y/' "$DEFCONFIG"
+          grep -q '^CONFIG_BT=y' "$DEFCONFIG" || echo 'CONFIG_BT=y' >> "$DEFCONFIG"
+          grep -q '^CONFIG_WLAN_DRV_BUILD_IN=y' "$DEFCONFIG" || echo 'CONFIG_WLAN_DRV_BUILD_IN=y' >> "$DEFCONFIG"
+          echo "[+] WifiBtFix connectivity config check:"
+          grep -E '^CONFIG_(MTK_COMBO_BT|BT|WLAN_DRV_BUILD_IN)=y' "$DEFCONFIG"
+          for MUST in CONFIG_MTK_COMBO_BT CONFIG_BT CONFIG_WLAN_DRV_BUILD_IN; do
+            grep -q "^${MUST}=y" "$DEFCONFIG" || { echo "[-] FATAL: $MUST missing, abort"; exit 1; }
+          done
+          echo "[+] WifiBtFix: connectivity config OK"
+
+          # [K419 / OLD_ANDROID_SUPPORT] 原厂 defconfig 已含 CONFIG_SDCARD_FS=y，幂等兜底
+          if [ "${{ env.OLD_ANDROID_SUPPORT }}" = "true" ]; then
+            echo "[+] K419/OLD_ANDROID_SUPPORT check (stock defconfig should already have sdcardfs)"
+            if [ -f fs/sdcardfs/Kconfig ]; then
+              sed -i '/^config SDCARD_FS$/,/^$/ s/^\([[:space:]]*\)default n$/\1default y/' fs/sdcardfs/Kconfig
+            fi
+            grep -q '^CONFIG_SDCARD_FS=y' "$DEFCONFIG" || echo 'CONFIG_SDCARD_FS=y' >> "$DEFCONFIG"
+            grep -q '^CONFIG_MMC_CRYPTO_LEGACY=y' "$DEFCONFIG" || echo 'CONFIG_MMC_CRYPTO_LEGACY=y' >> "$DEFCONFIG"
+            echo "[+] sdcardfs / mmc crypto legacy OK"
+          fi
+
+          # [K419 / FIX_WIFI_SPEED] 默认关闭
+          if [ "${{ env.FIX_WIFI_SPEED }}" = "true" ]; then
+            echo "[+] K419/FIX_WIFI_SPEED: rollback connectivity"
+            CONN_DIR="drivers/misc/mediatek/connectivity"
+            if [ -d "$CONN_DIR" ]; then
+              rm -rf "$CONN_DIR"
+              git clone https://github.com/Jbub5/connectivity.git --depth=1 "$CONN_DIR"
+            fi
+          fi
+
+          # proton-clang host ld 改名（保留踩坑处理）
+          if [ -f "$GITHUB_WORKSPACE/clang-custom/bin/ld" ]; then
+            mv "$GITHUB_WORKSPACE/clang-custom/bin/ld" "$GITHUB_WORKSPACE/clang-custom/bin/ld.proton.host.bak"
+            echo "[+] sidelined proton host ld"
+          fi
