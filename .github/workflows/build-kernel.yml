@@ -1,4 +1,4 @@
-name: Build Kernel (Droidspaces)
+name: Build Kernel
 permissions:
   contents: write
   actions: write
@@ -6,9 +6,9 @@ on:
   workflow_call:
 
 jobs:
-  build-merlin:
-    name: "Redmi 10X 4G (MIUI 12.5.3 / A11) - Droidspaces"
+  build-redmi-10x-miui1253-a11:
+    name: "Xiaomi Redmi 10X (MIUI 12.5.3 A11)"
     strategy:
       fail-fast: false
-    uses: ./.github/workflows/build-merlin-miui1253-a11.yml
+    uses: ./.github/workflows/build-redmi-10x-miui1253-a11.yml
     secrets: inherit

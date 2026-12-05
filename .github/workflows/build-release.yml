@@ -1,4 +1,4 @@
-name: Build and Release Kernel (Droidspaces)
+name: Build and Release Kernel
 permissions:
   contents: write
   actions: write

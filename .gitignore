@@ -1,0 +1,47 @@
+# ===== 编译产物 =====
+*.img
+*.dtbo
+boot.img
+dtbo.img
+*.zip
+*.tar.gz
+
+# ===== 错误诊断产物 =====
+error.log
+error_lines.txt
+error_files/
+error_files.zip
+have_error
+*.rej
+*.orig
+
+# ===== 本地构建目录 =====
+device_kernel/
+clang-custom/
+gcc-64/
+gcc-32/
+AnyKernel3/
+out/
+tmp/
+kmod/
+downloaded-artifacts/
+
+# ===== Python / 缓存 =====
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ===== 编辑器 / 系统 =====
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ===== 本地配置（含敏感信息） =====
+.env
+*.local
+secrets.*
+!secrets.example.*
