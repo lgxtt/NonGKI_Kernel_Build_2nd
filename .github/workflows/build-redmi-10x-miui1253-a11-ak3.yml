@@ -25,7 +25,11 @@ env:
   GCC_32_BRANCH : ""
 
   DEFCONFIG_SOURCE: ""
-  DEFCONFIG_NAME : "merlin_defconfig"
+  # ★ Fix (bootloop): use fixed defconfig with CONFIG_MTK_MET_MEM_ALLOC=y.
+  # Kernel's stock merlin_defconfig leaves MET_MEM_ALLOC undefined, so the 4MB
+  # MET block is compiled into sspm_reserve_mblock[], making the total (5.05MB)
+  # exceed the DTB's reserve-memory-sspm_share (~1MB) -> BUG_ON at boot 0.13s.
+  DEFCONFIG_NAME : "fixed_sspm-merlin_defconfig"
   DEFCONFIG_ORIGIN_IMAGE: ""
   DEFCONFIG_FROM_BOOT: false
 
@@ -33,7 +37,7 @@ env:
   KERNELSU_BRANCH : ""
 
   KERNELSU_AUTO_GET : "true" # if u want easy setting kernelsu, u can true.
-  KERNELSU_AUTO_FORK : "xxksu" # xxksu, rsuntk, next, bakasu and sukisu
+  KERNELSU_AUTO_FORK : "bakasu" # xxksu, rsuntk, next, bakasu and sukisu. bakasu is the verified default in the official template.
 
   SUSFS_ENABLE : false
   SUSFS_FIXED : false
@@ -142,6 +146,19 @@ jobs:
 
       - name: 🛜 Patch Kernel of VPNHide
         uses: ./.github/workflows/patch-vpnhide
+
+      - name: 🩹 Fix SSPM defconfig
+        run: |
+          cd $GITHUB_WORKSPACE/device_kernel
+          SRC="arch/${{ env.KERNEL_ARCH }}/configs/merlin_defconfig"
+          DST="arch/${{ env.KERNEL_ARCH }}/configs/fixed_sspm-merlin_defconfig"
+          cp -f "$SRC" "$DST"
+          sed -i 's/^# CONFIG_MTK_MET_MEM_ALLOC is not set/CONFIG_MTK_MET_MEM_ALLOC=y/' "$DST"
+          grep -q '^CONFIG_MTK_MET_MEM_ALLOC=y' "$DST" || echo 'CONFIG_MTK_MET_MEM_ALLOC=y' >> "$DST"
+          sed -i 's/^# CONFIG_MTK_TINYSYS_SSPM_SUPPORT is not set/CONFIG_MTK_TINYSYS_SSPM_SUPPORT=y/' "$DST"
+          grep -q '^CONFIG_MTK_TINYSYS_SSPM_SUPPORT=y' "$DST" || echo 'CONFIG_MTK_TINYSYS_SSPM_SUPPORT=y' >> "$DST"
+          echo "[+] Fixed defconfig written to $DST"
+          grep -E '^CONFIG_MTK_(MET_MEM_ALLOC|TINYSYS_SSPM_SUPPORT)=y' "$DST"
 
       - name: 🚀 Build Process
         uses: ./.github/workflows/build-process
