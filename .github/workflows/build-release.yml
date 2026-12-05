@@ -15,8 +15,8 @@ on:
         required: true
         type: boolean
         default: true
-  schedule:
-    - cron: '0 3 * * 3'
+#  schedule:
+#    - cron: '0 3 * * 3'
 
 jobs:
   build-kernel:
